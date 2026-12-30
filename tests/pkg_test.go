@@ -238,6 +238,8 @@ func createGit(t *tedi.T, testDir string, targetDir string, tagsDir string) {
 		require.NoError(t, err)
 		hash, err := wt.Commit(fmt.Sprintf("Tag: %s", tag), &git.CommitOptions{
 			All: true,
+			// Some tags have the same content.
+			AllowEmptyCommits: true,
 			Author: &object.Signature{
 				Name:  "Test Committer",
 				Email: "not_used@example.com",

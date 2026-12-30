@@ -17,6 +17,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -44,6 +45,21 @@ func convertURLToSSH(str string) (string, error) {
 		return "", err
 	}
 	return "ssh://git@" + u.Host + ":" + u.Path + ".git", nil
+}
+
+// simplifyError removes the body of HTTP responses from errors of go-git.
+// It can be a complete HTML page.
+func simplifyError(err error) error {
+	for _, known := range []error{
+		transport.ErrAuthenticationRequired,
+		transport.ErrAuthorizationFailed,
+		transport.ErrRepositoryNotFound,
+	} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+	return err
 }
 
 // Clone clones the repository with the given [options] into [dir].
@@ -91,11 +107,11 @@ func Clone(ctx context.Context, dir string, options CloneOptions) (string, error
 		gogitOptions.Auth = auth
 
 		_, err = gogit.PlainCloneContext(ctx, dir, false, gogitOptions)
-		return "", err
+		return "", simplifyError(err)
 	}
 
 	repository, err := gogit.PlainCloneContext(ctx, dir, false, gogitOptions)
-	if err == transport.ErrAuthenticationRequired {
+	if errors.Is(err, transport.ErrAuthenticationRequired) {
 		// Try to download the repository with ssh, but without authentication.
 		sshURL, errURL := convertURLToSSH(url)
 		if errURL != nil {
@@ -112,7 +128,7 @@ func Clone(ctx context.Context, dir string, options CloneOptions) (string, error
 		_, err = gogit.PlainCloneContext(ctx, dir, false, gogitOptions)
 	}
 	if err != nil {
-		return "", err
+		return "", simplifyError(err)
 	}
 
 	head, err := repository.Head()
@@ -163,7 +179,7 @@ func Pull(path string, options PullOptions) error {
 
 	err = wt.Pull(pullOptions)
 	if err != nil && err != gogit.NoErrAlreadyUpToDate {
-		return err
+		return simplifyError(err)
 	}
 	return nil
 }
